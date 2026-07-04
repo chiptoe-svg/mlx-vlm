@@ -491,10 +491,19 @@ class Gemma4Processor(ProcessorMixin):
             )
 
         # ── Process images ──────────────────────────────────────────────
+        # Pull per-request image kwargs (notably max_soft_tokens — the resolution
+        # budget) out of the shared kwargs so they reach the image processor via
+        # the standard mm_processor_kwargs path AND do not leak into the tokenizer
+        # call below. Accept both a nested images_kwargs and top-level overrides.
+        image_kwargs = dict(kwargs.pop("images_kwargs", None) or {})
+        for _k in ("max_soft_tokens", "patch_size", "pooling_kernel_size"):
+            if _k in kwargs:
+                image_kwargs[_k] = kwargs.pop(_k)
+
         image_inputs = {}
         if images is not None:
             images = self.image_processor.fetch_images(images)
-            image_data, num_soft_tokens = self.image_processor(images)
+            image_data, num_soft_tokens = self.image_processor(images, **image_kwargs)
             image_inputs = image_data
 
             if text is not None and num_soft_tokens is not None:
